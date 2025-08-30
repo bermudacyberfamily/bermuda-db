@@ -1,0 +1,176 @@
+# Bermuda DB Development Docker Compose
+# Hot-reload enabled development environment
+
+version: '3.8'
+
+services:
+  # Development Bermuda DB Server with hot reload
+  bermuda-db-dev:
+    build:
+      context: ../..
+      dockerfile: installers/docker/Dockerfile.dev
+    image: bermuda-family/bermuda-db:dev
+    container_name: bermuda-db-dev
+    restart: "no"  # Don't auto-restart in development
+    
+    ports:
+      - "27017:27017"  # Database port
+      - "8080:8080"    # Web UI and metrics
+      - "3001:3000"    # Development tools port
+    
+    volumes:
+      # Mount source code for hot reload
+      - ../../src:/app/src:rw
+      - ../../Cargo.toml:/app/Cargo.toml:ro
+      - ../../Cargo.lock:/app/Cargo.lock:ro
+      - ../../assets:/app/assets:ro
+      - bermuda-dev-data:/app/data
+      - bermuda-dev-logs:/app/logs
+      - ./config/bermuda-db-dev.toml:/app/config/bermuda-db-dev.toml:ro
+    
+    environment:
+      - RUST_LOG=debug
+      - RUST_BACKTRACE=full
+      - BERMUDA_LOG_LEVEL=debug
+      - BERMUDA_JWT_SECRET=development-secret
+      - TZ=${TZ:-UTC}
+    
+    networks:
+      - bermuda-dev-network
+    
+    stdin_open: true  # Keep STDIN open for interactive debugging
+    tty: true         # Allocate a pseudo-TTY
+    
+    labels:
+      - "com.bermuda-family.service=bermuda-db-dev"
+      - "com.bermuda-family.environment=development"
+
+  # Development Database UI (optional)
+  db-ui:
+    image: nginx:alpine
+    container_name: bermuda-db-ui-dev
+    restart: "no"
+    
+    ports:
+      - "8081:80"
+    
+    volumes:
+      - ../../webui:/usr/share/nginx/html:ro
+      - ./nginx/nginx-dev.conf:/etc/nginx/nginx.conf:ro
+    
+    depends_on:
+      - bermuda-db-dev
+    
+    networks:
+      - bermuda-dev-network
+    
+    profiles:
+      - "with-ui"
+
+  # Development Tools Container
+  dev-tools:
+    image: alpine:latest
+    container_name: bermuda-dev-tools
+    restart: "no"
+    
+    volumes:
+      - ../../:/workspace:rw
+      - bermuda-dev-data:/app/data:ro
+      - bermuda-dev-logs:/app/logs:ro
+    
+    working_dir: /workspace
+    
+    command: |
+      sh -c "
+        apk add --no-cache curl jq netcat-openbsd htop &&
+        echo 'Development tools ready!' &&
+        echo 'Available commands:' &&
+        echo '  curl - HTTP client for API testing' &&
+        echo '  jq - JSON processor' &&
+        echo '  nc - Network testing' &&
+        echo '  htop - Process monitor' &&
+        echo '' &&
+        echo 'Bermuda DB API: http://bermuda-db-dev:27017' &&
+        echo 'Web UI: http://bermuda-db-dev:8080' &&
+        tail -f /dev/null
+      "
+    
+    networks:
+      - bermuda-dev-network
+    
+    profiles:
+      - "dev-tools"
+
+  # Test Data Generator
+  test-data:
+    build:
+      context: ../..
+      dockerfile: installers/docker/Dockerfile.dev
+    image: bermuda-family/bermuda-db:dev
+    container_name: bermuda-test-data
+    restart: "no"
+    
+    volumes:
+      - ./scripts/generate-test-data.sh:/app/generate-test-data.sh:ro
+    
+    environment:
+      - BERMUDA_DB_HOST=bermuda-db-dev
+      - BERMUDA_DB_PORT=27017
+    
+    command: |
+      sh -c "
+        echo 'Waiting for Bermuda DB to be ready...' &&
+        while ! nc -z bermuda-db-dev 27017; do sleep 1; done &&
+        echo 'Bermuda DB is ready! Generating test data...' &&
+        /app/generate-test-data.sh
+      "
+    
+    depends_on:
+      - bermuda-db-dev
+    
+    networks:
+      - bermuda-dev-network
+    
+    profiles:
+      - "test-data"
+
+  # Redis for development caching (optional)
+  redis-dev:
+    image: redis:7-alpine
+    container_name: bermuda-redis-dev
+    restart: "no"
+    
+    ports:
+      - "6380:6379"  # Different port to avoid conflicts
+    
+    volumes:
+      - redis-dev-data:/data
+    
+    command: redis-server --appendonly yes --maxmemory 128mb
+    
+    networks:
+      - bermuda-dev-network
+    
+    profiles:
+      - "with-cache"
+
+networks:
+  bermuda-dev-network:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.21.0.0/16
+
+volumes:
+  bermuda-dev-data:
+    driver: local
+    labels:
+      - "com.bermuda-family.volume=dev-data"
+  
+  bermuda-dev-logs:
+    driver: local
+    labels:
+      - "com.bermuda-family.volume=dev-logs"
+  
+  redis-dev-data:
+    driver: local

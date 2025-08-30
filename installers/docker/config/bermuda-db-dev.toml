@@ -1,0 +1,111 @@
+# Bermuda DB Development Configuration
+# Enhanced debugging and development features
+
+[server]
+host = "0.0.0.0"
+port = 27017
+data_dir = "/app/data"
+log_dir = "/app/logs"
+
+[performance]
+# Development-optimized settings (lower resource usage)
+memory_limit = "512MB"
+thread_pool_size = 2
+compression = "none"  # Faster for development
+cache_size = "128MB"
+
+# Reduced performance for faster startup
+async_workers = 4
+io_uring = false
+buffer_pool_size = "64MB"
+
+[security]
+# Development defaults (NOT for production)
+enable_auth = false
+jwt_secret = "development-secret-not-for-production"
+
+# Relaxed security for development
+bind_to_localhost_only = false
+enable_cors = true
+max_request_size = "32MB"  # Allow larger payloads for testing
+
+[network]
+enable_websocket = true
+cors_origins = ["*"]  # Allow all origins in development
+max_connections = 100
+connection_timeout = "60s"
+keep_alive = "120s"
+
+# Development server settings
+health_check_port = 27017
+health_check_path = "/health"
+
+[logging]
+# Verbose logging for development
+level = "debug"
+format = "pretty"  # Human-readable format
+file_rotation = false  # Keep all logs
+max_size = "50MB"
+keep_files = 10
+
+# Development-friendly logging
+log_to_stdout = true
+log_to_file = true
+include_timestamps = true
+include_file_line = true  # Show source locations
+include_thread_id = true
+
+[storage]
+# Development storage settings (faster, less durable)
+page_size = 4096
+sync_interval = "1s"  # Faster sync for development
+checkpoint_interval = "30s"
+max_wal_size = "50MB"
+
+# Backup disabled for development
+backup_enabled = false
+
+[monitoring]
+# Enhanced monitoring for development
+enable_metrics = true
+metrics_port = 8080
+metrics_path = "/metrics"
+enable_tracing = true  # Detailed tracing
+
+# Development resource monitoring
+track_memory_usage = true
+track_cpu_usage = true
+track_disk_usage = true
+detailed_metrics = true
+
+[clustering]
+# Clustering disabled for single-instance development
+enable_clustering = false
+
+[web_ui]
+# Development web interface
+enable_web_ui = true
+web_ui_port = 8080
+web_ui_host = "0.0.0.0"
+static_files_dir = "/app/assets"
+
+# Development UI features
+enable_debug_ui = true
+enable_query_profiler = true
+
+[development]
+# Development mode settings
+enable_debug_endpoints = true
+auto_create_collections = true
+relaxed_validation = true
+enable_hot_reload = true
+
+# Development testing features
+enable_test_data = true
+enable_mock_data = true
+seed_test_collections = true
+
+# Performance profiling
+enable_cpu_profiler = false
+enable_memory_profiler = false
+profile_output_dir = "/app/logs/profiles"

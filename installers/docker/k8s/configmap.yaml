@@ -1,0 +1,85 @@
+# Bermuda DB Configuration ConfigMap
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: bermuda-db-config
+  namespace: bermuda-db
+  labels:
+    app.kubernetes.io/name: bermuda-db
+    app.kubernetes.io/component: config
+data:
+  bermuda-db.toml: |
+    [server]
+    host = "0.0.0.0"
+    port = 27017
+    data_dir = "/app/data"
+    log_dir = "/app/logs"
+
+    [performance]
+    memory_limit = "2GB"
+    thread_pool_size = 8
+    compression = "lz4"
+    cache_size = "512MB"
+    async_workers = 16
+    io_uring = false
+    buffer_pool_size = "256MB"
+
+    [security]
+    enable_auth = true
+    jwt_secret = "${BERMUDA_JWT_SECRET}"
+    bind_to_localhost_only = false
+    enable_cors = true
+    max_request_size = "16MB"
+
+    [network]
+    enable_websocket = true
+    cors_origins = ["*"]
+    max_connections = 2000
+    connection_timeout = "30s"
+    keep_alive = "60s"
+    health_check_port = 27017
+    health_check_path = "/health"
+
+    [logging]
+    level = "${BERMUDA_LOG_LEVEL}"
+    format = "json"
+    file_rotation = true
+    max_size = "200MB"
+    keep_files = 10
+    log_to_stdout = true
+    log_to_file = true
+    include_timestamps = true
+
+    [storage]
+    page_size = 4096
+    sync_interval = "5s"
+    checkpoint_interval = "60s"
+    max_wal_size = "500MB"
+    backup_enabled = true
+    backup_interval = "6h"
+    backup_retention = 168  # 1 week
+
+    [monitoring]
+    enable_metrics = true
+    metrics_port = 8080
+    metrics_path = "/metrics"
+    enable_tracing = true
+    track_memory_usage = true
+    track_cpu_usage = true
+    track_disk_usage = true
+
+    [clustering]
+    enable_clustering = true
+    cluster_port = 27018
+    cluster_members = []
+
+    [web_ui]
+    enable_web_ui = true
+    web_ui_port = 8080
+    web_ui_host = "0.0.0.0"
+    static_files_dir = "/app/assets"
+
+    [development]
+    enable_debug_endpoints = false
+    auto_create_collections = false
+    relaxed_validation = false

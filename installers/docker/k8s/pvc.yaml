@@ -1,0 +1,50 @@
+# Bermuda DB Persistent Volume Claims
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: bermuda-db-data
+  namespace: bermuda-db
+  labels:
+    app.kubernetes.io/name: bermuda-db
+    app.kubernetes.io/component: storage
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: fast-ssd  # Adjust based on your cluster
+  resources:
+    requests:
+      storage: 100Gi
+
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: bermuda-db-logs
+  namespace: bermuda-db
+  labels:
+    app.kubernetes.io/name: bermuda-db
+    app.kubernetes.io/component: logs
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: standard  # Logs can use standard storage
+  resources:
+    requests:
+      storage: 20Gi
+
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: bermuda-db-backup
+  namespace: bermuda-db
+  labels:
+    app.kubernetes.io/name: bermuda-db
+    app.kubernetes.io/component: backup
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: backup  # Use backup-optimized storage if available
+  resources:
+    requests:
+      storage: 500Gi

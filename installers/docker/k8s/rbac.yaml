@@ -1,0 +1,153 @@
+# Bermuda DB RBAC Configuration
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: bermuda-db
+  namespace: bermuda-db
+  labels:
+    app.kubernetes.io/name: bermuda-db
+    app.kubernetes.io/component: rbac
+
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: bermuda-db-role
+  namespace: bermuda-db
+  labels:
+    app.kubernetes.io/name: bermuda-db
+    app.kubernetes.io/component: rbac
+rules:
+# Allow reading pods for clustering
+- apiGroups: [""]
+  resources: ["pods"]
+  verbs: ["get", "list", "watch"]
+# Allow reading services for service discovery
+- apiGroups: [""]
+  resources: ["services"]
+  verbs: ["get", "list", "watch"]
+# Allow reading endpoints
+- apiGroups: [""]
+  resources: ["endpoints"]
+  verbs: ["get", "list", "watch"]
+# Allow reading configmaps for configuration updates
+- apiGroups: [""]
+  resources: ["configmaps"]
+  verbs: ["get", "list", "watch"]
+# Allow creating events for logging
+- apiGroups: [""]
+  resources: ["events"]
+  verbs: ["create"]
+
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: bermuda-db-rolebinding
+  namespace: bermuda-db
+  labels:
+    app.kubernetes.io/name: bermuda-db
+    app.kubernetes.io/component: rbac
+subjects:
+- kind: ServiceAccount
+  name: bermuda-db
+  namespace: bermuda-db
+roleRef:
+  kind: Role
+  name: bermuda-db-role
+  apiGroup: rbac.authorization.k8s.io
+
+---
+# Network Policy for security
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: bermuda-db-network-policy
+  namespace: bermuda-db
+  labels:
+    app.kubernetes.io/name: bermuda-db
+    app.kubernetes.io/component: security
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: bermuda-db
+  
+  policyTypes:
+  - Ingress
+  - Egress
+  
+  ingress:
+  # Allow traffic from other Bermuda DB pods (clustering)
+  - from:
+    - podSelector:
+        matchLabels:
+          app.kubernetes.io/name: bermuda-db
+    ports:
+    - protocol: TCP
+      port: 27017
+    - protocol: TCP
+      port: 27018
+    - protocol: TCP
+      port: 8080
+  
+  # Allow traffic from ingress controller
+  - from:
+    - namespaceSelector:
+        matchLabels:
+          name: ingress-nginx
+    ports:
+    - protocol: TCP
+      port: 8080
+  
+  # Allow traffic from monitoring namespace
+  - from:
+    - namespaceSelector:
+        matchLabels:
+          name: monitoring
+    ports:
+    - protocol: TCP
+      port: 8080
+  
+  # Allow traffic from application namespaces
+  - from:
+    - namespaceSelector:
+        matchLabels:
+          bermuda-db-client: "true"
+    ports:
+    - protocol: TCP
+      port: 27017
+  
+  egress:
+  # Allow DNS resolution
+  - to: []
+    ports:
+    - protocol: UDP
+      port: 53
+  
+  # Allow HTTPS for external services
+  - to: []
+    ports:
+    - protocol: TCP
+      port: 443
+  
+  # Allow communication with Kubernetes API
+  - to:
+    - namespaceSelector:
+        matchLabels:
+          name: kube-system
+    ports:
+    - protocol: TCP
+      port: 443
+  
+  # Allow inter-pod communication
+  - to:
+    - podSelector:
+        matchLabels:
+          app.kubernetes.io/name: bermuda-db
+    ports:
+    - protocol: TCP
+      port: 27017
+    - protocol: TCP
+      port: 27018
+    - protocol: TCP
+      port: 8080

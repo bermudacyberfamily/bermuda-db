@@ -1,0 +1,135 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+  <Product Id="*" Name="Bermuda DB" Language="1033" Version="1.0.0.0" Manufacturer="Bermuda Family" UpgradeCode="12345678-1234-1234-1234-123456789012">
+    <Package InstallerVersion="200" Compressed="yes" InstallScope="perMachine" />
+    
+    <MajorUpgrade DowngradeErrorMessage="A newer version of [ProductName] is already installed." />
+    <MediaTemplate EmbedCab="yes" />
+    
+    <!-- UI Sequence -->
+    <UI>
+      <UIRef Id="WixUI_Advanced" />
+      <UIRef Id="WixUI_ErrorProgressText" />
+      
+      <Publish Dialog="ExitDialog" Control="Finish" Event="DoAction" Value="StartBermudaService">WIXUI_EXITDIALOGOPTIONALCHECKBOX = 1 and NOT Installed</Publish>
+    </UI>
+    
+    <!-- Custom Properties -->
+    <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOXTEXT" Value="Start Bermuda DB Service" />
+    <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOX" Value="1" />
+    
+    <!-- Features -->
+    <Feature Id="ProductFeature" Title="Bermuda DB Core" Level="1">
+      <ComponentGroupRef Id="ProductComponents" />
+      <ComponentGroupRef Id="ServiceComponents" />
+    </Feature>
+    
+    <Feature Id="WebUIFeature" Title="Web Management Interface" Level="1">
+      <ComponentGroupRef Id="WebUIComponents" />
+    </Feature>
+    
+    <Feature Id="CLIFeature" Title="Command Line Tools" Level="1">
+      <ComponentGroupRef Id="CLIComponents" />
+    </Feature>
+    
+    <!-- Directory Structure -->
+    <Directory Id="TARGETDIR" Name="SourceDir">
+      <Directory Id="ProgramFiles64Folder">
+        <Directory Id="INSTALLFOLDER" Name="Bermuda DB">
+          <Directory Id="BinFolder" Name="bin" />
+          <Directory Id="DataFolder" Name="data" />
+          <Directory Id="LogsFolder" Name="logs" />
+          <Directory Id="ConfigFolder" Name="config" />
+          <Directory Id="WebUIFolder" Name="webui" />
+        </Directory>
+      </Directory>
+      
+      <Directory Id="ProgramMenuFolder">
+        <Directory Id="ApplicationProgramsFolder" Name="Bermuda DB" />
+      </Directory>
+      
+      <Directory Id="DesktopFolder" Name="Desktop" />
+    </Directory>
+    
+    <!-- Components -->
+    <ComponentGroup Id="ProductComponents" Directory="INSTALLFOLDER">
+      <Component Id="MainExecutable" Guid="*">
+        <File Id="BermudaDBExe" Source="target\release\bermuda-db.exe" KeyPath="yes">
+          <Shortcut Id="StartMenuShortcut" Directory="ApplicationProgramsFolder" Name="Bermuda DB" WorkingDirectory="INSTALLFOLDER" Icon="BermudaIcon.exe" IconIndex="0" Advertise="yes" />
+          <Shortcut Id="DesktopShortcut" Directory="DesktopFolder" Name="Bermuda DB" WorkingDirectory="INSTALLFOLDER" Icon="BermudaIcon.exe" IconIndex="0" Advertise="yes" />
+        </File>
+      </Component>
+      
+      <Component Id="ConfigFiles" Guid="*">
+        <File Id="DefaultConfig" Source="config\default.toml" KeyPath="yes" />
+        <File Id="ProductionConfig" Source="config\production.toml" />
+      </Component>
+      
+      <Component Id="Documentation" Guid="*">
+        <File Id="ReadmeFile" Source="README.md" KeyPath="yes" />
+        <File Id="LicenseFile" Source="LICENSE" />
+      </Component>
+      
+      <!-- Registry Entries -->
+      <Component Id="RegistryEntries" Guid="*">
+        <RegistryKey Root="HKLM" Key="SOFTWARE\Bermuda Family\Bermuda DB">
+          <RegistryValue Type="string" Name="InstallDir" Value="[INSTALLFOLDER]" KeyPath="yes" />
+          <RegistryValue Type="string" Name="Version" Value="1.0.0" />
+          <RegistryValue Type="string" Name="DataDir" Value="[DataFolder]" />
+        </RegistryKey>
+        
+        <!-- Environment Variables -->
+        <Environment Id="BermudaDBPath" Name="BERMUDA_DB_HOME" Value="[INSTALLFOLDER]" Permanent="no" Part="all" Action="set" System="yes" />
+        <Environment Id="BermudaDBData" Name="BERMUDA_DB_DATA" Value="[DataFolder]" Permanent="no" Part="all" Action="set" System="yes" />
+      </Component>
+    </ComponentGroup>
+    
+    <!-- Windows Service Component -->
+    <ComponentGroup Id="ServiceComponents" Directory="INSTALLFOLDER">
+      <Component Id="BermudaService" Guid="*">
+        <File Id="ServiceWrapper" Source="bin\bermuda-service.exe" KeyPath="yes" />
+        
+        <ServiceInstall Id="BermudaDBService" Type="ownProcess" Vital="yes" Name="BermudaDB" DisplayName="Bermuda DB Server" Description="High-performance document database server with BQL support" Start="auto" Account="NetworkService" ErrorControl="ignore" Interactive="no">
+          <util:ServiceConfig xmlns:util="http://schemas.microsoft.com/wix/UtilExtension" FirstFailureActionType="restart" SecondFailureActionType="restart" ThirdFailureActionType="restart" RestartServiceDelayInSeconds="60" />
+        </ServiceInstall>
+        
+        <ServiceControl Id="StartBermudaService" Start="install" Stop="both" Remove="uninstall" Name="BermudaDB" Wait="yes" />
+      </Component>
+    </ComponentGroup>
+    
+    <!-- Web UI Components -->
+    <ComponentGroup Id="WebUIComponents" Directory="WebUIFolder">
+      <Component Id="WebUIFiles" Guid="*">
+        <File Id="IndexHTML" Source="webui\index.html" KeyPath="yes" />
+        <File Id="AppJS" Source="webui\app.js" />
+        <File Id="StyleCSS" Source="webui\style.css" />
+        <File Id="LogoImage" Source="assets\bermuda-db-logo.png" />
+      </Component>
+    </ComponentGroup>
+    
+    <!-- CLI Components -->
+    <ComponentGroup Id="CLIComponents" Directory="BinFolder">
+      <Component Id="CLITools" Guid="*">
+        <File Id="BermudaCLI" Source="target\release\bermuda-cli.exe" KeyPath="yes" />
+        <File Id="BermudaAdmin" Source="target\release\bermuda-admin.exe" />
+      </Component>
+    </ComponentGroup>
+    
+    <!-- Custom Actions -->
+    <CustomAction Id="StartBermudaService" BinaryKey="WixCA" DllEntry="CAQuietExec" Execute="immediate" Return="check" ExeCommand="[SystemFolder]sc.exe start BermudaDB" />
+    
+    <!-- Icon -->
+    <Icon Id="BermudaIcon.exe" SourceFile="target\release\bermuda-db.exe" />
+    
+    <!-- Properties for upgrade -->
+    <Property Id="PREVIOUSVERSIONSINSTALLED" Secure="yes" />
+    <Upgrade Id="12345678-1234-1234-1234-123456789012">
+      <UpgradeVersion Minimum="1.0.0.0" Maximum="99.0.0.0" Property="PREVIOUSVERSIONSINSTALLED" IncludeMinimum="no" />
+    </Upgrade>
+    
+    <!-- Installation sequences -->
+    <InstallExecuteSequence>
+      <RemoveExistingProducts After="InstallValidate" />
+    </InstallExecuteSequence>
+  </Product>
+</Wix>

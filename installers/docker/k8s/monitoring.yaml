@@ -1,0 +1,228 @@
+# Bermuda DB Monitoring Configuration
+# ServiceMonitor for Prometheus Operator
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: bermuda-db-metrics
+  namespace: bermuda-db
+  labels:
+    app.kubernetes.io/name: bermuda-db
+    app.kubernetes.io/component: monitoring
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: bermuda-db
+  endpoints:
+  - port: http
+    path: /metrics
+    interval: 30s
+    scrapeTimeout: 10s
+    honorLabels: true
+
+---
+# PrometheusRule for alerting
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: bermuda-db-alerts
+  namespace: bermuda-db
+  labels:
+    app.kubernetes.io/name: bermuda-db
+    app.kubernetes.io/component: monitoring
+spec:
+  groups:
+  - name: bermuda-db.rules
+    rules:
+    # High-level availability alerts
+    - alert: BermudaDBDown
+      expr: up{job="bermuda-db"} == 0
+      for: 5m
+      labels:
+        severity: critical
+      annotations:
+        summary: "Bermuda DB instance is down"
+        description: "Bermuda DB instance {{ $labels.instance }} has been down for more than 5 minutes."
+    
+    # Performance alerts
+    - alert: BermudaDBHighMemoryUsage
+      expr: bermuda_db_memory_usage_percent > 85
+      for: 5m
+      labels:
+        severity: warning
+      annotations:
+        summary: "High memory usage in Bermuda DB"
+        description: "Memory usage is above 85% on {{ $labels.instance }}"
+    
+    - alert: BermudaDBHighCPUUsage
+      expr: rate(bermuda_db_cpu_usage_seconds_total[5m]) > 0.8
+      for: 5m
+      labels:
+        severity: warning
+      annotations:
+        summary: "High CPU usage in Bermuda DB"
+        description: "CPU usage is above 80% on {{ $labels.instance }}"
+    
+    # Storage alerts
+    - alert: BermudaDBHighDiskUsage
+      expr: bermuda_db_disk_usage_percent > 90
+      for: 2m
+      labels:
+        severity: critical
+      annotations:
+        summary: "High disk usage in Bermuda DB"
+        description: "Disk usage is above 90% on {{ $labels.instance }}"
+    
+    - alert: BermudaDBSlowQueries
+      expr: rate(bermuda_db_slow_queries_total[5m]) > 10
+      for: 5m
+      labels:
+        severity: warning
+      annotations:
+        summary: "High number of slow queries"
+        description: "More than 10 slow queries per second on {{ $labels.instance }}"
+    
+    # Connection alerts
+    - alert: BermudaDBHighConnectionCount
+      expr: bermuda_db_active_connections > 800
+      for: 5m
+      labels:
+        severity: warning
+      annotations:
+        summary: "High connection count"
+        description: "Active connections exceed 800 on {{ $labels.instance }}"
+    
+    # Clustering alerts
+    - alert: BermudaDBClusterPartition
+      expr: bermuda_db_cluster_members_count < 3
+      for: 2m
+      labels:
+        severity: critical
+      annotations:
+        summary: "Bermuda DB cluster partition detected"
+        description: "Cluster has less than 3 members, potential split-brain scenario"
+
+---
+# Grafana Dashboard ConfigMap
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: bermuda-db-dashboard
+  namespace: bermuda-db
+  labels:
+    app.kubernetes.io/name: bermuda-db
+    app.kubernetes.io/component: monitoring
+    grafana_dashboard: "1"
+data:
+  bermuda-db-dashboard.json: |
+    {
+      "dashboard": {
+        "id": null,
+        "title": "Bermuda DB Dashboard",
+        "tags": ["bermuda-db"],
+        "style": "dark",
+        "timezone": "browser",
+        "panels": [
+          {
+            "id": 1,
+            "title": "Database Status",
+            "type": "stat",
+            "targets": [
+              {
+                "expr": "up{job=\"bermuda-db\"}",
+                "legendFormat": "{{instance}} Status"
+              }
+            ],
+            "fieldConfig": {
+              "defaults": {
+                "mappings": [
+                  {"options": {"0": {"text": "DOWN", "color": "red"}}, "type": "value"},
+                  {"options": {"1": {"text": "UP", "color": "green"}}, "type": "value"}
+                ]
+              }
+            },
+            "gridPos": {"h": 8, "w": 6, "x": 0, "y": 0}
+          },
+          {
+            "id": 2,
+            "title": "Active Connections",
+            "type": "graph",
+            "targets": [
+              {
+                "expr": "bermuda_db_active_connections",
+                "legendFormat": "{{instance}} Connections"
+              }
+            ],
+            "gridPos": {"h": 8, "w": 6, "x": 6, "y": 0}
+          },
+          {
+            "id": 3,
+            "title": "Query Rate",
+            "type": "graph",
+            "targets": [
+              {
+                "expr": "rate(bermuda_db_queries_total[5m])",
+                "legendFormat": "{{instance}} Queries/sec"
+              }
+            ],
+            "gridPos": {"h": 8, "w": 6, "x": 12, "y": 0}
+          },
+          {
+            "id": 4,
+            "title": "Memory Usage",
+            "type": "graph",
+            "targets": [
+              {
+                "expr": "bermuda_db_memory_usage_bytes / 1024 / 1024",
+                "legendFormat": "{{instance}} Memory MB"
+              }
+            ],
+            "gridPos": {"h": 8, "w": 6, "x": 18, "y": 0}
+          },
+          {
+            "id": 5,
+            "title": "Document Operations",
+            "type": "graph",
+            "targets": [
+              {
+                "expr": "rate(bermuda_db_document_operations_total[5m])",
+                "legendFormat": "{{instance}} {{operation}}"
+              }
+            ],
+            "gridPos": {"h": 8, "w": 12, "x": 0, "y": 8}
+          },
+          {
+            "id": 6,
+            "title": "Storage Size",
+            "type": "graph",
+            "targets": [
+              {
+                "expr": "bermuda_db_storage_size_bytes / 1024 / 1024 / 1024",
+                "legendFormat": "{{instance}} Storage GB"
+              }
+            ],
+            "gridPos": {"h": 8, "w": 12, "x": 12, "y": 8}
+          }
+        ],
+        "time": {"from": "now-1h", "to": "now"},
+        "refresh": "30s"
+      }
+    }
+
+---
+# PodMonitor for additional pod-level metrics
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: bermuda-db-pods
+  namespace: bermuda-db
+  labels:
+    app.kubernetes.io/name: bermuda-db
+    app.kubernetes.io/component: monitoring
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: bermuda-db
+  podMetricsEndpoints:
+  - port: http
+    path: /metrics
+    interval: 30s

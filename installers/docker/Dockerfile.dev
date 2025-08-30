@@ -1,0 +1,65 @@
+# Bermuda DB Development Docker Image
+# Includes development tools and hot-reload capabilities
+
+FROM rust:1.75-slim
+
+# Install development dependencies
+RUN apt-get update && apt-get install -y \
+    build-essential \
+    pkg-config \
+    libssl-dev \
+    curl \
+    git \
+    vim \
+    htop \
+    jq \
+    netcat-openbsd \
+    && rm -rf /var/lib/apt/lists/*
+
+# Install cargo-watch for hot reloading
+RUN cargo install cargo-watch
+
+# Create app directory
+WORKDIR /app
+
+# Create non-root user for development
+RUN useradd -m -u 1000 -s /bin/bash dev && \
+    chown -R dev:dev /app
+
+# Switch to development user
+USER dev
+
+# Create development directories
+RUN mkdir -p /home/dev/.cargo \
+             /app/src \
+             /app/config \
+             /app/data \
+             /app/logs \
+             /app/assets
+
+# Environment variables for development
+ENV BERMUDA_DB_HOME=/app
+ENV BERMUDA_DB_DATA=/app/data
+ENV BERMUDA_DB_CONFIG=/app/config/bermuda-db-dev.toml
+ENV RUST_LOG=debug
+ENV RUST_BACKTRACE=1
+ENV PATH="/home/dev/.cargo/bin:$PATH"
+
+# Copy development configuration
+COPY --chown=dev:dev installers/docker/config/bermuda-db-dev.toml /app/config/
+
+# Copy assets if available
+COPY --chown=dev:dev assets/ /app/assets/
+
+# Expose ports for development
+EXPOSE 27017 8080 3000
+
+# Volume for source code (for development)
+VOLUME ["/app/src", "/app/data", "/app/logs"]
+
+# Health check
+HEALTHCHECK --interval=30s --timeout=10s --start-period=60s --retries=3 \
+    CMD curl -f http://localhost:8080/health || exit 1
+
+# Default command for development (hot reload)
+CMD ["cargo", "watch", "-x", "run -- --config /app/config/bermuda-db-dev.toml"]

@@ -1,0 +1,97 @@
+# Bermuda DB Docker Configuration
+# Optimized for container environments
+
+[server]
+host = "0.0.0.0"
+port = 27017
+data_dir = "/app/data"
+log_dir = "/app/logs"
+
+[performance]
+# Container-optimized settings
+memory_limit = "1GB"
+thread_pool_size = 4
+compression = "lz4"
+cache_size = "256MB"
+
+# Enable async I/O optimizations
+async_workers = 8
+io_uring = false  # Disabled for Alpine compatibility
+buffer_pool_size = "128MB"
+
+[security]
+# Default to no auth for development containers
+# Override in production deployments
+enable_auth = false
+jwt_secret = "${BERMUDA_JWT_SECRET:-default-secret-change-in-production}"
+
+# Container security settings
+bind_to_localhost_only = false
+enable_cors = true
+max_request_size = "16MB"
+
+[network]
+enable_websocket = true
+cors_origins = ["*"]  # Restrictive in production
+max_connections = 1000
+connection_timeout = "30s"
+keep_alive = "60s"
+
+# Health check endpoint
+health_check_port = 27017
+health_check_path = "/health"
+
+[logging]
+level = "${BERMUDA_LOG_LEVEL:-info}"
+format = "json"  # Better for container log aggregation
+file_rotation = true
+max_size = "100MB"
+keep_files = 5
+
+# Container-friendly logging
+log_to_stdout = true
+log_to_file = true
+include_timestamps = true
+
+[storage]
+# Container-optimized storage settings
+page_size = 4096
+sync_interval = "5s"
+checkpoint_interval = "60s"
+max_wal_size = "100MB"
+
+# Backup settings
+backup_enabled = false
+backup_interval = "24h"
+backup_retention = 7
+
+[monitoring]
+# Enable metrics for container monitoring
+enable_metrics = true
+metrics_port = 8080
+metrics_path = "/metrics"
+enable_tracing = false
+
+# Container resource monitoring
+track_memory_usage = true
+track_cpu_usage = true
+track_disk_usage = true
+
+[clustering]
+# Container clustering support
+enable_clustering = false
+cluster_port = 27018
+cluster_members = []
+
+[web_ui]
+# Web management interface
+enable_web_ui = true
+web_ui_port = 8080
+web_ui_host = "0.0.0.0"
+static_files_dir = "/app/assets"
+
+[development]
+# Development mode settings (disable in production)
+enable_debug_endpoints = false
+auto_create_collections = true
+relaxed_validation = false

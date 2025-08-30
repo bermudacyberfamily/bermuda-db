@@ -1,0 +1,10 @@
+# Bermuda DB Kubernetes Namespace
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: bermuda-db
+  labels:
+    name: bermuda-db
+    app.kubernetes.io/name: bermuda-db
+    app.kubernetes.io/version: "1.0.0"
+    app.kubernetes.io/managed-by: kubectl

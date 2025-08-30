@@ -1,0 +1,177 @@
+# Bermuda DB Docker Compose Configuration
+# Production-ready multi-service deployment
+
+version: '3.8'
+
+services:
+  # Main Bermuda DB Server
+  bermuda-db:
+    build:
+      context: ../..
+      dockerfile: installers/docker/Dockerfile
+    image: bermuda-family/bermuda-db:latest
+    container_name: bermuda-db-server
+    restart: unless-stopped
+    
+    ports:
+      - "27017:27017"  # Database port
+      - "8080:8080"    # Web UI and metrics
+    
+    volumes:
+      - bermuda-data:/app/data
+      - bermuda-logs:/app/logs
+      - ./config/bermuda-db.toml:/app/config/bermuda-db.toml:ro
+    
+    environment:
+      - BERMUDA_LOG_LEVEL=info
+      - BERMUDA_JWT_SECRET=${BERMUDA_JWT_SECRET:-change-this-secret}
+      - TZ=${TZ:-UTC}
+    
+    networks:
+      - bermuda-network
+    
+    healthcheck:
+      test: ["CMD", "bermuda-db", "--health-check"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+    
+    labels:
+      - "com.bermuda-family.service=bermuda-db"
+      - "com.bermuda-family.version=1.0.0"
+
+  # Nginx Reverse Proxy (optional)
+  nginx:
+    image: nginx:alpine
+    container_name: bermuda-db-nginx
+    restart: unless-stopped
+    
+    ports:
+      - "80:80"
+      - "443:443"
+    
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./nginx/ssl:/etc/nginx/ssl:ro
+      - nginx-cache:/var/cache/nginx
+    
+    depends_on:
+      bermuda-db:
+        condition: service_healthy
+    
+    networks:
+      - bermuda-network
+    
+    profiles:
+      - "with-proxy"
+
+  # Monitoring with Prometheus (optional)
+  prometheus:
+    image: prom/prometheus:latest
+    container_name: bermuda-db-prometheus
+    restart: unless-stopped
+    
+    ports:
+      - "9090:9090"
+    
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yml'
+      - '--storage.tsdb.path=/prometheus'
+      - '--web.console.libraries=/etc/prometheus/console_libraries'
+      - '--web.console.templates=/etc/prometheus/consoles'
+      - '--storage.tsdb.retention.time=200h'
+      - '--web.enable-lifecycle'
+    
+    depends_on:
+      bermuda-db:
+        condition: service_healthy
+    
+    networks:
+      - bermuda-network
+    
+    profiles:
+      - "monitoring"
+
+  # Grafana Dashboard (optional)
+  grafana:
+    image: grafana/grafana:latest
+    container_name: bermuda-db-grafana
+    restart: unless-stopped
+    
+    ports:
+      - "3000:3000"
+    
+    volumes:
+      - grafana-data:/var/lib/grafana
+      - ./monitoring/grafana/datasources:/etc/grafana/provisioning/datasources:ro
+      - ./monitoring/grafana/dashboards:/etc/grafana/provisioning/dashboards:ro
+    
+    environment:
+      - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_PASSWORD:-admin}
+      - GF_USERS_ALLOW_SIGN_UP=false
+    
+    depends_on:
+      prometheus:
+        condition: service_started
+    
+    networks:
+      - bermuda-network
+    
+    profiles:
+      - "monitoring"
+
+  # Redis Cache (optional)
+  redis:
+    image: redis:7-alpine
+    container_name: bermuda-db-redis
+    restart: unless-stopped
+    
+    ports:
+      - "6379:6379"
+    
+    volumes:
+      - redis-data:/data
+      - ./redis/redis.conf:/usr/local/etc/redis/redis.conf:ro
+    
+    command: redis-server /usr/local/etc/redis/redis.conf
+    
+    networks:
+      - bermuda-network
+    
+    profiles:
+      - "with-cache"
+
+networks:
+  bermuda-network:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.20.0.0/16
+
+volumes:
+  bermuda-data:
+    driver: local
+    labels:
+      - "com.bermuda-family.volume=data"
+  
+  bermuda-logs:
+    driver: local
+    labels:
+      - "com.bermuda-family.volume=logs"
+  
+  nginx-cache:
+    driver: local
+  
+  prometheus-data:
+    driver: local
+  
+  grafana-data:
+    driver: local
+  
+  redis-data:
+    driver: local
